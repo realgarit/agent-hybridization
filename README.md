@@ -14,11 +14,11 @@ Full spec: [`docs/spec.md`](docs/spec.md). Skill implementation: [`skills/hybrid
 
 ## Install the skill globally
 
-Symlink it into both tool-specific skill directories so it's available everywhere and updates to this repo propagate automatically:
+From the root of this checkout, run in a POSIX shell:
 
 ```sh
-mkdir -p ~/.agents/skills && ln -s /Users/realgar/Git/agent-hybridization/skills/hybridize-repo ~/.agents/skills/hybridize-repo
-mkdir -p ~/.claude/skills && ln -s /Users/realgar/Git/agent-hybridization/skills/hybridize-repo ~/.claude/skills/hybridize-repo
+mkdir -p ~/.agents/skills && ln -s "$(pwd -P)/skills/hybridize-repo" ~/.agents/skills/hybridize-repo
+mkdir -p ~/.claude/skills && ln -s "$(pwd -P)/skills/hybridize-repo" ~/.claude/skills/hybridize-repo
 ```
 
 ## Use it
@@ -28,3 +28,11 @@ In any repo, in any tool (Claude Code, Codex, Copilot), say:
 > hybridize this repo
 
 The skill sets up `AGENTS.md`, `CLAUDE.md`, the copilot pointer (if applicable), and the Codex-native `.agents/skills` directory per the procedure in `docs/spec.md`.
+
+## Rollback
+
+In the target repository, start with a clean working tree and index. Review the migration with `git show <migration-commit>`, then run `git revert --no-edit <migration-commit>`. If later edits conflict, run `git revert --abort` and review the conflicting changes with their owner. Verify the restored files with `git show --stat HEAD` and publish the revert through the usual branch or pull request. Git restores tracked files only. If the migration created an untracked compatibility link, verify its target and unlink only that link.
+
+## Contact
+
+[Contact the maintainer through GitHub Issues](https://github.com/realgarit/agent-hybridization/issues).

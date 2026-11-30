@@ -16,7 +16,7 @@ Canonical file: `AGENTS.md` at repo root. Everything else is a pointer.
 ### T2 — .github/copilot-instructions.md pointer (only in repos that already have this file)
 
 ```
-Follow the instructions in [AGENTS.md](../../AGENTS.md) at the repository root. AGENTS.md is the canonical instruction set for all coding agents — do not duplicate or add instructions here.
+Follow the instructions in [AGENTS.md](../AGENTS.md) at the repository root. AGENTS.md is the canonical instruction set for all coding agents — do not duplicate or add instructions here.
 ```
 
 ### T3 — Shared block appended at the END of every AGENTS.md (exact content)
@@ -25,7 +25,7 @@ Follow the instructions in [AGENTS.md](../../AGENTS.md) at the repository root. 
 ## Cross-agent conventions
 
 - This file (`AGENTS.md`) is the single source of truth for agent instructions in this repo. `CLAUDE.md` and `.github/copilot-instructions.md` are pointers to it — never edit them, never duplicate content into them.
-- Shared repository skills live in `.agents/skills/` (one folder per skill with a `SKILL.md`); Codex scans this location natively. Keep any `.claude/skills/` compatibility bridge pointer-only or generated from this directory. New shared skills always go in `.agents/skills/`.
+- Shared repository skills live in `.agents/skills/` (one folder per skill with a `SKILL.md`); Codex scans this location natively. Keep any `.claude/skills/` compatibility bridge pointer-only or generated from this directory; never maintain two independent sources. New shared skills always go in `.agents/skills/`.
 - Claude-specific subagent definitions live in `.claude/agents/`. If you are not Claude Code, you may read them as role/process guidance.
 - Session continuity across tools: before ending substantial work in ANY tool (Claude Code, Codex, Copilot), record durable context — decisions made, gotchas discovered, in-progress state worth resuming — in the "Working notes" section below, or fold it into the relevant section above. This is the shared memory between agents.
 
@@ -36,7 +36,7 @@ Follow the instructions in [AGENTS.md](../../AGENTS.md) at the repository root. 
 
 ## Per-repo procedure (order matters)
 
-1. `cd` into the repo. Run `git status --porcelain` and note pre-existing dirty files — you must NOT stage or revert them.
+1. `cd` into the repo. Run `git status --porcelain` and note pre-existing dirty files — leave them untouched. Before writing, resolve each destination and its parent directories. If a link or junction points outside the target checkout, leave that path untouched and report it. Treat an existing skill bridge as a link, never as a directory to recurse into.
 2. If behind origin (`git fetch` then check): `git pull --ff-only`. If ff-only fails, continue with local state but DO NOT push at the end; note it in your report.
 3. Build `AGENTS.md`:
    - If AGENTS.md exists AND CLAUDE.md exists: merge CLAUDE.md's unique content into AGENTS.md (keep AGENTS.md structure; do not rewrite prose, move sections mechanically; drop exact duplicates).
@@ -52,8 +52,7 @@ Follow the instructions in [AGENTS.md](../../AGENTS.md) at the repository root. 
    - Create `.agents/skills/` as the checked-in Codex-native repository skill directory.
    - Move shared skills from legacy `.claude/skills/` or another repository skill directory into `.agents/skills/` and update active references.
    - If Claude compatibility is needed, keep `.claude/skills/` as an untracked pointer, symlink, junction, or generated mirror of `.agents/skills/`; never maintain two independent sources.
-6. Commit: stage ONLY the files this procedure touched (`git add AGENTS.md CLAUDE.md` plus pointer/symlink files as applicable; if you used `git mv` the rename is already staged). NEVER `git add -A` / `git add .`.
-   - Do not change any git config. The repo's existing user.name/user.email must be used as-is.
+6. Review the diff for an explicit list of migration paths, including both sides of moves. Stage those paths and use `git commit --only -m "chore: hybridize agent instructions (AGENTS.md canonical)" -- <paths>` to preserve unrelated staged changes. Skip the commit if the migration produced no changes. Use the existing Git identity and the full commit message below for this procedure.
    - Commit message:
      ```
      chore: hybridize agent instructions (AGENTS.md canonical)
@@ -64,7 +63,7 @@ Follow the instructions in [AGENTS.md](../../AGENTS.md) at the repository root. 
 
      Co-Authored-By: Claude Fable 5 <noreply@anthropic.com>
      ```
-7. Push: `git push origin <current-branch>`. If rejected (policy/permissions/non-ff), instead `git checkout -b chore/agent-hybridization && git push -u origin chore/agent-hybridization`, then `git checkout <original-branch>` — the commit must remain on the original branch too in that case? NO — simpler: if push to the branch is rejected, leave the commit on the local branch, push the same commit as branch `chore/agent-hybridization` (`git push origin HEAD:refs/heads/chore/agent-hybridization`), and report clearly.
+7. Push to the current branch. If branch policy rejects the push, use `git push origin HEAD:refs/heads/chore/agent-hybridization` and report the branch for a pull request. Report other push failures.
 8. Report per repo: what existed before, what you created/merged, commit hash + author identity used, push result (branch pushed / rejected / skipped and why), any anomalies.
 
 ## Hard rules

@@ -18,8 +18,12 @@ No build/test/run steps — this is a documentation + skill-definition repo, not
 - Claude-specific subagent definitions live in `.claude/agents/`. If you are not Claude Code, you may read them as role/process guidance.
 - Session continuity across tools: before ending substantial work in ANY tool (Claude Code, Codex, Copilot), record durable context — decisions made, gotchas discovered, in-progress state worth resuming — in the "Working notes" section below, or fold it into the relevant section above. This is the shared memory between agents.
 
+- Start each session on a task branch. Commit the completed work, push, open a pull request, watch CI, merge, and clean up the task branches autonomously.
+
 ## Working notes
 
 <!-- Any agent: append short dated notes here (YYYY-MM-DD — note). Prune notes when stale or once folded into the sections above. -->
 
 - 2026-09-16 — Codex-first layout sweep: repository-local shared skills use `.agents/skills/` as the canonical source. Any `.claude/skills/` path is only a compatibility bridge or generated mirror.
+
+- 2026-12-01 - Keep migration commits scoped to explicit paths, preserve unrelated staged changes, and resolve write destinations before following compatibility links. The README documents rollback in the target repository.
