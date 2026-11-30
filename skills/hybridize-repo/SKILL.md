@@ -19,7 +19,7 @@ Goal: the repo reads identically in Claude Code, OpenAI Codex, and GitHub Copilo
 
 ## Procedure
 
-1. `git status --porcelain` — note pre-existing dirty files; never stage, revert, or modify them. If behind origin, `git pull --ff-only` first (if that fails, do the work but skip the push and say so).
+1. `git status --porcelain` — note pre-existing dirty files; never stage, revert, or modify them. Before writing, resolve each destination and its parent directories. If a link or junction points outside the target checkout, leave that path untouched and report it. Treat an existing skill bridge as a link, never as a directory to recurse into. If behind origin, `git pull --ff-only` first (if that fails, do the work but skip the push and say so).
 2. Build `AGENTS.md`:
    - CLAUDE.md with real content → move it into AGENTS.md (`git mv` if AGENTS.md absent; merge unique content mechanically if both exist — never rewrite the user's prose).
    - `.github/copilot-instructions.md` with real content → migrate unique content into AGENTS.md, then replace the file with the pointer template.
@@ -28,7 +28,7 @@ Goal: the repo reads identically in Claude Code, OpenAI Codex, and GitHub Copilo
    - Append the cross-agent block (templates/cross-agent-block.md) at the end, unless already present.
 3. Write `CLAUDE.md` from templates/CLAUDE.md.stub (always, even if none existed).
 4. Create or preserve `.agents/skills/` as the checked-in Codex-native repository skill directory. Move legacy `.claude/skills/` content into it. If Claude compatibility is needed, keep `.claude/skills/` only as a pointer, symlink, junction, or generated mirror of `.agents/skills/`; never maintain two independent sources.
-5. Commit ONLY the touched files (never `git add -A`). Respect the repo's existing git identity — never change git config. Message: `chore: hybridize agent instructions (AGENTS.md canonical)`.
+5. Review the diff for an explicit list of migration paths, including both sides of moves. Stage those paths and use `git commit --only -m "chore: hybridize agent instructions (AGENTS.md canonical)" -- <paths>` to preserve unrelated staged changes. Skip the commit if the migration produced no changes.
 6. Push to the current branch; if rejected by branch policy, push the commit as `chore/agent-hybridization` and tell the user a PR is needed.
 
 ## Rules
