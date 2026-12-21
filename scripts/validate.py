@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import py_compile
 import re
 import sys
 from pathlib import Path
@@ -15,6 +16,7 @@ VERSION_MARKER = "<!-- agent-hybridization: v2 -->"
 
 REQUIRED_ASSETS = (
     "CLAUDE.md.stub",
+    "GEMINI.md.stub",
     "copilot-instructions.md",
     "cross-agent-block.md",
 )
@@ -49,11 +51,11 @@ def parse_frontmatter(text: str) -> dict[str, str]:
     return fields
 
 
-def check_skill(errors: list[str]) -> None:
-    skill_dir = ROOT / "skills" / "hybridize-repo"
+def check_skill(errors: list[str], root: Path = ROOT) -> None:
+    skill_dir = root / "skills" / "hybridize-repo"
     skill_file = skill_dir / "SKILL.md"
     if not skill_file.is_file():
-        errors.append(f"missing skill file: {skill_file.relative_to(ROOT)}")
+        errors.append(f"missing skill file: {skill_file.relative_to(root)}")
         return
 
     text = skill_file.read_text(encoding="utf-8")
@@ -82,27 +84,40 @@ def check_skill(errors: list[str]) -> None:
         )
 
 
-def check_assets(errors: list[str]) -> None:
-    if (ROOT / "templates").exists():
-        errors.append("legacy templates/ directory still exists; keep templates only in skills/hybridize-repo/assets/")
+def check_assets(errors: list[str], root: Path = ROOT) -> None:
+    if (root / "templates").exists():
+        errors.append(
+            "legacy templates/ directory still exists; keep templates only in skills/hybridize-repo/assets/"
+        )
 
-    assets_dir = ROOT / "skills" / "hybridize-repo" / "assets"
+    assets_dir = root / "skills" / "hybridize-repo" / "assets"
     for name in REQUIRED_ASSETS:
         asset = assets_dir / name
         if not asset.is_file():
-            errors.append(f"missing asset template: {asset.relative_to(ROOT)}")
+            errors.append(f"missing asset template: {asset.relative_to(root)}")
 
     cross_agent = assets_dir / "cross-agent-block.md"
     if cross_agent.is_file():
         content = cross_agent.read_text(encoding="utf-8")
         if VERSION_MARKER not in content:
             errors.append(
-                f"{cross_agent.relative_to(ROOT)}: missing version marker {VERSION_MARKER}"
+                f"{cross_agent.relative_to(root)}: missing version marker {VERSION_MARKER}"
             )
 
 
-def check_agents_md(errors: list[str], warnings: list[str]) -> None:
-    agents = ROOT / "AGENTS.md"
+def check_audit_script(errors: list[str], root: Path = ROOT) -> None:
+    audit_script = root / "skills" / "hybridize-repo" / "scripts" / "audit.py"
+    if not audit_script.is_file():
+        errors.append("missing audit script: skills/hybridize-repo/scripts/audit.py")
+        return
+    try:
+        py_compile.compile(str(audit_script), doraise=True)
+    except py_compile.PyCompileError as exc:
+        errors.append(f"skills/hybridize-repo/scripts/audit.py failed to compile: {exc}")
+
+
+def check_agents_md(errors: list[str], warnings: list[str], root: Path = ROOT) -> None:
+    agents = root / "AGENTS.md"
     if not agents.is_file():
         errors.append("missing root AGENTS.md")
         return
@@ -114,13 +129,21 @@ def check_agents_md(errors: list[str], warnings: list[str]) -> None:
     elif size > WARN_BYTES:
         warnings.append(f"AGENTS.md is {size} bytes (> {WARN_BYTES} Antigravity per-file budget)")
 
-    text = data.decode("utf-8")
+    text = data.decode("utf-8").replace("\r\n", "\n")
     if VERSION_MARKER not in text:
         errors.append(f"AGENTS.md: missing version marker {VERSION_MARKER}")
 
+    cross_agent = root / "skills" / "hybridize-repo" / "assets" / "cross-agent-block.md"
+    if cross_agent.is_file():
+        block = cross_agent.read_text(encoding="utf-8").replace("\r\n", "\n").strip()
+        if block not in text:
+            errors.append(
+                "AGENTS.md: embedded cross-agent block has drifted from skills/hybridize-repo/assets/cross-agent-block.md"
+            )
 
-def check_claude_pointer(errors: list[str]) -> None:
-    claude = ROOT / "CLAUDE.md"
+
+def check_claude_pointer(errors: list[str], root: Path = ROOT) -> None:
+    claude = root / "CLAUDE.md"
     if not claude.is_file():
         return
     lines = [line.strip() for line in claude.read_text(encoding="utf-8").splitlines() if line.strip()]
@@ -130,9 +153,9 @@ def check_claude_pointer(errors: list[str]) -> None:
         errors.append(f"CLAUDE.md looks duplicated rather than pointer-only ({len(lines)} non-empty lines)")
 
 
-def check_links(errors: list[str]) -> None:
+def check_links(errors: list[str], root: Path = ROOT) -> None:
     for rel in MARKDOWN_FILES:
-        path = ROOT / rel
+        path = root / rel
         if not path.is_file():
             errors.append(f"missing expected markdown file: {rel}")
             continue
@@ -148,9 +171,9 @@ def check_links(errors: list[str]) -> None:
                 errors.append(f"{rel}: broken relative link -> {target}")
 
 
-def check_forbidden_patterns(errors: list[str]) -> None:
+def check_forbidden_patterns(errors: list[str], root: Path = ROOT) -> None:
     for rel in (Path("docs/spec.md"), Path("skills/hybridize-repo/SKILL.md"), Path("README.md")):
-        path = ROOT / rel
+        path = root / rel
         if not path.is_file():
             continue
         text = path.read_text(encoding="utf-8")
@@ -159,16 +182,21 @@ def check_forbidden_patterns(errors: list[str]) -> None:
                 errors.append(f"{rel}: contains {label}")
 
 
-def main() -> int:
+def validate_repo(root: Path = ROOT) -> tuple[list[str], list[str]]:
     errors: list[str] = []
     warnings: list[str] = []
+    check_skill(errors, root)
+    check_assets(errors, root)
+    check_audit_script(errors, root)
+    check_agents_md(errors, warnings, root)
+    check_claude_pointer(errors, root)
+    check_links(errors, root)
+    check_forbidden_patterns(errors, root)
+    return errors, warnings
 
-    check_skill(errors)
-    check_assets(errors)
-    check_agents_md(errors, warnings)
-    check_claude_pointer(errors)
-    check_links(errors)
-    check_forbidden_patterns(errors)
+
+def main() -> int:
+    errors, warnings = validate_repo(ROOT)
 
     for warning in warnings:
         print(f"WARN: {warning}")

@@ -7,9 +7,11 @@ This repo holds the reusable v2 "repo-hybridization" scheme and its self-contain
 - `README.md` — overview, POSIX/Windows install instructions, usage, validation, and rollback.
 - `docs/spec.md` — the full v2 spec this skill implements (target matrix, migration steps, byte budgets, MCP audit).
 - `skills/hybridize-repo/SKILL.md` — the self-contained skill package (installable globally via symlink/junction).
-- `skills/hybridize-repo/assets/` — single source of truth for templates (`CLAUDE.md.stub`, `copilot-instructions.md`, `cross-agent-block.md`).
-- `scripts/validate.py` — zero-dependency Python 3 validator (frontmatter, templates, byte budgets, links, pointer integrity).
-- `.github/workflows/validate.yml` — CI workflow running `scripts/validate.py`.
+- `skills/hybridize-repo/assets/` — single source of truth for templates (`CLAUDE.md.stub`, `GEMINI.md.stub`, `copilot-instructions.md`, `cross-agent-block.md`).
+- `skills/hybridize-repo/scripts/audit.py` — read-only zero-dependency Python 3.11+ auditor (byte budgets, scoped rules, skill bridges/drift, MCP drift across JSON/JSONC/TOML).
+- `scripts/validate.py` — zero-dependency Python 3 validator (frontmatter, templates, exact block sync, byte budgets, links, pointer integrity).
+- `tests/test_audit_and_validate.py` — zero-dependency `unittest` suite covering `validate.py` and `audit.py`.
+- `.github/workflows/validate.yml` — cross-platform CI matrix (`ubuntu-latest`, `windows-latest`).
 
 ## Validation
 
@@ -17,6 +19,8 @@ Run before opening a PR:
 
 ```sh
 python scripts/validate.py
+python -m unittest discover -s tests -v
+python skills/hybridize-repo/scripts/audit.py . --strict
 ```
 
 Keep `AGENTS.md` well under 24 KB (Antigravity per-file budget) / 32 KiB (Codex default cap). Do not duplicate template contents from `skills/hybridize-repo/assets/` into `docs/spec.md`.
@@ -41,4 +45,4 @@ Keep `AGENTS.md` well under 24 KB (Antigravity per-file budget) / 32 KiB (Codex 
 <!-- Any agent: keep at most 5–10 short dated bullets (YYYY-MM-DD — note). Prune stale notes, fold durable rules into sections above, or spill longer logs to .agents/notes/ or docs/ so AGENTS.md stays lean. -->
 
 - 2026-12-01 — Keep migration commits scoped to explicit paths, preserve unrelated staged changes, and resolve write destinations before following compatibility links. README documents rollback.
-- 2026-12-21 — Upgraded to v2 (AAIF open standards): moved templates into `skills/hybridize-repo/assets/` (single source of truth), added Antigravity/Gemini CLI/Cursor/scoped-rules/MCP-audit coverage, made `CLAUDE.md` stub configurable vs. v2.1.277+ fallback, added 24 KB / 32 KiB budget checks, removed personal/vendor-biased hardcodes, and added `scripts/validate.py` + CI.
+- 2026-12-21 — Added bundled read-only auditor (`skills/hybridize-repo/scripts/audit.py`), optional `GEMINI.md.stub` (`@./AGENTS.md`), exact cross-agent block sync check in `scripts/validate.py`, `tests/test_audit_and_validate.py`, and Ubuntu+Windows CI matrix.

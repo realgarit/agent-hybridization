@@ -11,11 +11,19 @@ permissions:
 
 jobs:
   validate:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
       - name: Run repository validator
-        run: python3 scripts/validate.py
+        run: python scripts/validate.py
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -v
+      - name: Self-audit repository (strict)
+        run: python skills/hybridize-repo/scripts/audit.py . --strict
