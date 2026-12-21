@@ -14,7 +14,7 @@ Supported ecosystem: OpenAI Codex, Anthropic Claude Code, Google Antigravity, Go
 - A bounded `Working notes` section (5–10 active bullets) at the end of `AGENTS.md` acts as cross-tool memory, using `<!-- agent-hybridization: v2 -->` for idempotent upgrades.
 - MCP configs (`.mcp.json`, `.cursor/mcp.json`, `.github/mcp.json`/`.vscode/mcp.json`, `.codex/config.toml`, `.gemini/settings.json`) are audited read-only for drift during migration.
 
-Full spec: [`docs/spec.md`](docs/spec.md). Self-contained skill package: [`skills/hybridize-repo/SKILL.md`](skills/hybridize-repo/SKILL.md) (templates live under [`skills/hybridize-repo/assets/`](skills/hybridize-repo/assets/)).
+Full spec: [`docs/spec.md`](docs/spec.md). Self-contained skill package: [`skills/hybridize-repo/SKILL.md`](skills/hybridize-repo/SKILL.md) (templates under [`skills/hybridize-repo/assets/`](skills/hybridize-repo/assets/), read-only auditor at [`skills/hybridize-repo/scripts/audit.py`](skills/hybridize-repo/scripts/audit.py)).
 
 ## Install the skill globally
 
@@ -49,13 +49,27 @@ In any repo, in any tool, say:
 
 The skill audits existing instructions, scoped rules, skills, and MCP configs; updates `AGENTS.md`, pointers, and `.agents/skills/` per [`docs/spec.md`](docs/spec.md); checks the 24 KB / 32 KiB budgets; and reports any drift.
 
-## Validate this repo
+## Audit any repo (read-only)
+
+Run the bundled zero-dependency Python 3.11+ auditor before migrating (never writes to the target repo, never follows links outside the checkout):
+
+```sh
+python skills/hybridize-repo/scripts/audit.py /path/to/repo
+python skills/hybridize-repo/scripts/audit.py /path/to/repo --json
+python skills/hybridize-repo/scripts/audit.py /path/to/repo --strict
+```
+
+Reports instruction files and byte budgets (24 KB / 32 KiB + combined `AGENTS.md` + `AGENTS.override.md`), nested `AGENTS.md` files, `Working notes` bullet counts, path-scoped rule dirs, skill bridges and dual-source drift, `SKILL.md` frontmatter issues, and MCP config drift across JSON, VS Code JSONC, and Codex TOML.
+
+## Validate & test this repo
 
 ```sh
 python scripts/validate.py
+python -m unittest discover -s tests -v
+python skills/hybridize-repo/scripts/audit.py . --strict
 ```
 
-Checks `SKILL.md` frontmatter (`agentskills.io`), template asset integrity and version marker, `AGENTS.md` byte budgets, `CLAUDE.md` pointer integrity, relative Markdown links, and stale/personal hardcodes.
+Checks `SKILL.md` frontmatter (`agentskills.io`), template asset integrity and exact cross-agent block sync with `AGENTS.md`, `audit.py` compilation, byte budgets, `CLAUDE.md` pointer integrity, relative Markdown links, and stale/personal hardcodes. CI runs all three checks on both `ubuntu-latest` and `windows-latest`.
 
 ## Rollback
 

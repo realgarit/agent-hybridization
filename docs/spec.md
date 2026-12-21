@@ -22,12 +22,15 @@ Templates live inside the skill package so globally linked installs remain self-
 - **T1 — `CLAUDE.md` stub**: [`skills/hybridize-repo/assets/CLAUDE.md.stub`](../skills/hybridize-repo/assets/CLAUDE.md.stub)
 - **T2 — `.github/copilot-instructions.md` pointer**: [`skills/hybridize-repo/assets/copilot-instructions.md`](../skills/hybridize-repo/assets/copilot-instructions.md) (only in repos that already have this file)
 - **T3 — Shared cross-agent block**: [`skills/hybridize-repo/assets/cross-agent-block.md`](../skills/hybridize-repo/assets/cross-agent-block.md) (includes `<!-- agent-hybridization: v2 -->` for idempotent upgrades)
+- **T4 — Optional legacy `GEMINI.md` stub**: [`skills/hybridize-repo/assets/GEMINI.md.stub`](../skills/hybridize-repo/assets/GEMINI.md.stub) (`@./AGENTS.md`, only when legacy Gemini CLI compatibility is required)
+
+Automated read-only auditor: [`skills/hybridize-repo/scripts/audit.py`](../skills/hybridize-repo/scripts/audit.py) (zero-dependency Python 3.11+ stdlib; supports `--json` and `--strict`).
 
 ## Per-repo procedure (order matters)
 
 1. **Pre-flight & safety**: `cd` into the repo and run `git status --porcelain`. Note pre-existing dirty files and leave them untouched. Before writing, resolve each destination and its parent directories; if a link or junction points outside the target checkout, leave it untouched and report it. Treat an existing skill bridge as a link, never as a directory to recurse into.
 2. **Sync check**: If behind origin (`git fetch` then check), run `git pull --ff-only`. If fast-forward fails, continue with local state and **do not push** at the end; note it in the report.
-3. **Read-only discovery & audit**: Inventory existing files before editing:
+3. **Read-only discovery & audit**: Run `python skills/hybridize-repo/scripts/audit.py <repo> --json` (or inspect manually) before editing:
    - Instruction files: `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`, `.cursorrules`, `.codex/*.md`
    - Path-scoped rule directories: `.claude/rules/`, `.agents/rules/`, `.github/instructions/`, `.cursor/rules/`
    - Skill directories: `.agents/skills/`, `.claude/skills/`, `.gemini/skills/`, `.agent/skills/`, `.cursor/skills/`
@@ -47,7 +50,7 @@ Templates live inside the skill package so globally linked installs remain self-
 5. **`CLAUDE.md` handling** (configurable):
    - **Default (compatible)**: write `CLAUDE.md` from template T1 (`@AGENTS.md`) so older Claude Code versions and explicit-import setups load `AGENTS.md` reliably.
    - **Pure-fallback option**: if the target repo explicitly targets Claude Code v2.1.277+ only and has no Claude-specific overrides, omit/remove `CLAUDE.md` so Claude Code falls back to `AGENTS.md` natively.
-   - If `GEMINI.md` contained unique content and was migrated into `AGENTS.md`, remove it (or replace with a thin pointer if the repo still targets legacy Gemini CLI versions).
+   - If `GEMINI.md` contained unique content and was migrated into `AGENTS.md`, remove it (or replace with template T4 `assets/GEMINI.md.stub` if the repo still targets legacy Gemini CLI versions).
 6. **Skills layout (`.agents/skills/` canonical per `agentskills.io`)**:
    - Create `.agents/skills/` as the checked-in, open-standard repository skill directory (one subfolder per skill with `SKILL.md` YAML frontmatter).
    - Migrate shared skills from legacy `.claude/skills/`, `.gemini/skills/`, or `.agent/skills/` into `.agents/skills/` and update active references.
