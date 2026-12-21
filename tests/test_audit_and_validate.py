@@ -231,6 +231,21 @@ url = "https://example.com/mcp"
             )
             self.assertEqual(proc.returncode, 1)
 
+    def test_skips_gitignored_and_excluded_nested_agents(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            subprocess.run(["git", "init", "-q", str(root)], check=True)
+            write_text(root / ".gitignore", "local/\n")
+            write_text(root / "AGENTS.md", f"{audit.VERSION_MARKER}\n# Root\n")
+            write_text(root / "local" / "upstream" / "AGENTS.md", "u" * (audit.MAX_BYTES + 10))
+            write_text(root / "docs" / "versions" / "old" / "AGENTS.md", "v" * (audit.MAX_BYTES + 10))
+            write_text(root / "packages" / "app" / "AGENTS.md", "# App\n")
+
+            report = audit.run_audit(root, excludes=("docs/versions/*",))
+            nested_paths = [n["path"] for n in report.nested_agents]
+            self.assertEqual(nested_paths, ["packages/app/AGENTS.md"])
+            self.assertEqual(report.to_dict()["summary"]["warnings"], 0)
+
 
 if __name__ == "__main__":
     unittest.main()

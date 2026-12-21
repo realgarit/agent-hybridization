@@ -57,9 +57,10 @@ Run the bundled zero-dependency Python 3.11+ auditor before migrating (never wri
 python skills/hybridize-repo/scripts/audit.py /path/to/repo
 python skills/hybridize-repo/scripts/audit.py /path/to/repo --json
 python skills/hybridize-repo/scripts/audit.py /path/to/repo --strict
+python skills/hybridize-repo/scripts/audit.py /path/to/repo --exclude "docs/versions/*"
 ```
 
-Reports instruction files and byte budgets (24 KB / 32 KiB + combined `AGENTS.md` + `AGENTS.override.md`), nested `AGENTS.md` files, `Working notes` bullet counts, path-scoped rule dirs, skill bridges and dual-source drift, `SKILL.md` frontmatter issues, and MCP config drift across JSON, VS Code JSONC, and Codex TOML.
+Automatically respects `.gitignore` for nested `AGENTS.md` discovery (and accepts repeatable `--exclude <glob>` for frozen snapshot trees). Reports instruction files and byte budgets (24 KB / 32 KiB + combined `AGENTS.md` + `AGENTS.override.md`), nested `AGENTS.md` files, `Working notes` bullet counts, path-scoped rule dirs, skill bridges and dual-source drift, `SKILL.md` frontmatter issues, and MCP config drift across JSON, VS Code JSONC, and Codex TOML.
 
 ## Validate & test this repo
 

@@ -9,9 +9,11 @@ as links rather than recursing into them.
 from __future__ import annotations
 
 import argparse
+import fnmatch
 import json
 import os
 import re
+import subprocess
 import sys
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -22,7 +24,7 @@ try:
 except ImportError:  # pragma: no cover
     tomllib = None  # type: ignore[assignment]
 
-__version__ = "2.0.0"
+__version__ = "2.1.0"
 
 WARN_BYTES = 24_576  # Google Antigravity per-file rule budget (24 KB)
 MAX_BYTES = 32_768   # OpenAI Codex default combined instruction cap (32 KiB)
@@ -237,7 +239,39 @@ def classify_pointer(rel_path: str, text: str) -> str:
     return "content"
 
 
-def audit_instructions(root: Path, root_resolved: Path, report: AuditReport) -> None:
+def git_ignored_paths(root: Path, rel_paths: list[str]) -> set[str]:
+    """Return subset of POSIX relative paths ignored by git (empty if not a git repo)."""
+    if not rel_paths or not (root / ".git").exists():
+        return set()
+    payload = ("\0".join(rel_paths) + "\0").encode("utf-8")
+    try:
+        proc = subprocess.run(
+            ["git", "-C", str(root), "check-ignore", "-z", "--stdin"],
+            input=payload,
+            capture_output=True,
+            check=False,
+        )
+    except OSError:
+        return set()
+    if proc.returncode not in (0, 1):
+        return set()
+    return {
+        chunk.decode("utf-8", errors="replace").replace("\\", "/")
+        for chunk in proc.stdout.split(b"\0")
+        if chunk
+    }
+
+
+def is_excluded(rel_path: str, patterns: tuple[str, ...]) -> bool:
+    return any(fnmatch.fnmatch(rel_path, pat) for pat in patterns)
+
+
+def audit_instructions(
+    root: Path,
+    root_resolved: Path,
+    report: AuditReport,
+    excludes: tuple[str, ...] = (),
+) -> None:
     root_bytes: dict[str, int] = {}
     found_root_paths: set[str] = set()
 
@@ -342,7 +376,8 @@ def audit_instructions(root: Path, root_resolved: Path, report: AuditReport) -> 
             f"combined size {combined_root} bytes exceeds Codex 32 KiB cap ({MAX_BYTES})",
         )
 
-    # Discover nested AGENTS.md / AGENTS.override.md (bounded walk, skipping links & vendor dirs)
+    # Discover nested AGENTS.md / AGENTS.override.md (bounded walk, skipping links, vendor dirs, .gitignore, and --exclude)
+    candidates: list[tuple[str, Path]] = []
     for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
         current = Path(dirpath)
         dirnames[:] = sorted(
@@ -355,15 +390,22 @@ def audit_instructions(root: Path, root_resolved: Path, report: AuditReport) -> 
             if fname in filenames:
                 fpath = current / fname
                 rel = fpath.relative_to(root).as_posix()
-                size = fpath.stat().st_size
-                report.nested_agents.append({"path": rel, "bytes": size})
-                if size > MAX_BYTES:
-                    report.add(
-                        "warning",
-                        "instructions",
-                        rel,
-                        f"nested file {size} bytes exceeds Codex 32 KiB cap ({MAX_BYTES})",
-                    )
+                if not is_excluded(rel, excludes):
+                    candidates.append((rel, fpath))
+
+    ignored = git_ignored_paths(root, [rel for rel, _ in candidates])
+    for rel, fpath in candidates:
+        if rel in ignored:
+            continue
+        size = fpath.stat().st_size
+        report.nested_agents.append({"path": rel, "bytes": size})
+        if size > MAX_BYTES:
+            report.add(
+                "warning",
+                "instructions",
+                rel,
+                f"nested file {size} bytes exceeds Codex 32 KiB cap ({MAX_BYTES})",
+            )
 
 
 def audit_rules(root: Path, root_resolved: Path, report: AuditReport) -> None:
@@ -596,10 +638,10 @@ def audit_mcp(root: Path, root_resolved: Path, report: AuditReport) -> None:
             )
 
 
-def run_audit(target: Path) -> AuditReport:
+def run_audit(target: Path, excludes: tuple[str, ...] = ()) -> AuditReport:
     root = target.resolve()
     report = AuditReport(root=str(root))
-    audit_instructions(root, root, report)
+    audit_instructions(root, root, report, excludes=excludes)
     audit_rules(root, root, report)
     audit_skills(root, root, report)
     audit_mcp(root, root, report)
@@ -676,6 +718,13 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Exit with status 1 if any warning or error is reported",
     )
+    parser.add_argument(
+        "--exclude",
+        action="append",
+        default=[],
+        metavar="GLOB",
+        help="Exclude matching relative POSIX paths when scanning nested AGENTS.md (repeatable)",
+    )
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     args = parser.parse_args(argv)
 
@@ -684,7 +733,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"ERROR: target directory does not exist: {target}", file=sys.stderr)
         return 1
 
-    report = run_audit(target)
+    report = run_audit(target, excludes=tuple(args.exclude))
     if args.json:
         print(json.dumps(report.to_dict(), indent=2))
     else:
