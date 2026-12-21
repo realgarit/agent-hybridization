@@ -246,6 +246,79 @@ url = "https://example.com/mcp"
             self.assertEqual(nested_paths, ["packages/app/AGENTS.md"])
             self.assertEqual(report.to_dict()["summary"]["warnings"], 0)
 
+    def test_working_notes_counts_only_top_level_and_excludes_archive_link(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            lines = [f"- 2026-12-21 — top-level {i}\n  - indented sub-bullet {i}" for i in range(10)]
+            lines.append("- Older notes archived in `.agents/notes/working-notes-archive.md`.")
+            write_text(
+                root / "AGENTS.md",
+                f"# Demo\n\n{audit.VERSION_MARKER}\n## Cross-agent conventions\n- ok\n\n"
+                "## Working notes\n\n" + "\n".join(lines) + "\n",
+            )
+            report = audit.run_audit(root)
+            agents_entry = next(i for i in report.instructions if i["path"] == "AGENTS.md")
+            self.assertEqual(agents_entry["working_notes_bullets"], 10)
+            self.assertFalse(
+                any("Working notes has" in f.message for f in report.findings)
+            )
+
+    def test_detects_stale_v1_comment_and_duplicate_headings(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write_text(
+                root / "AGENTS.md",
+                f"# Demo\n\n{audit.VERSION_MARKER}\n"
+                "## Cross-agent conventions\n- a\n\n"
+                "## Cross-agent conventions\n- b\n\n"
+                "## Working notes\n<!-- Append short dated notes here -->\n- 2026-12-21 — note 1\n\n"
+                "## Working notes\n- 2026-12-21 — note 2\n",
+            )
+            report = audit.run_audit(root)
+            messages = [f.message for f in report.findings]
+            self.assertTrue(any("stale v1 Working notes HTML comment" in m for m in messages))
+            self.assertTrue(any("duplicate '## Cross-agent conventions' heading" in m for m in messages))
+            self.assertTrue(any("duplicate '## Working notes' heading" in m for m in messages))
+
+    def test_parses_multiline_yaml_frontmatter(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write_text(root / "AGENTS.md", f"# Demo\n\n{audit.VERSION_MARKER}\n")
+            write_text(
+                root / ".agents" / "skills" / "block-scalar" / "SKILL.md",
+                "---\n"
+                "name: block-scalar\n"
+                "description: |\n"
+                "  First line of block scalar.\n"
+                "  Second line with colon: still valid.\n"
+                "---\n# Block\n",
+            )
+            write_text(
+                root / ".agents" / "skills" / "quoted-multiline" / "SKILL.md",
+                "---\n"
+                "name: quoted-multiline\n"
+                'description: "First quoted line\n'
+                "second line without indent\n"
+                'third line."\n'
+                "---\n# Quoted\n",
+            )
+            write_text(
+                root / ".agents" / "skills" / "folded-strip" / "SKILL.md",
+                "---\n"
+                "name: folded-strip\n"
+                "description: >-\n"
+                "  Folded stripped description.\n"
+                "---\n# Folded\n",
+            )
+            report = audit.run_audit(root)
+            data = report.to_dict()
+            self.assertEqual(data["summary"]["errors"], 0)
+            self.assertEqual(data["summary"]["warnings"], 0)
+            skill_items = {s["name"]: s for s in report.skills[0]["skills"]}
+            self.assertTrue(skill_items["block-scalar"]["valid"])
+            self.assertTrue(skill_items["quoted-multiline"]["valid"])
+            self.assertTrue(skill_items["folded-strip"]["valid"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -24,7 +24,7 @@ try:
 except ImportError:  # pragma: no cover
     tomllib = None  # type: ignore[assignment]
 
-__version__ = "2.1.0"
+__version__ = "2.2.0"
 
 WARN_BYTES = 24_576  # Google Antigravity per-file rule budget (24 KB)
 MAX_BYTES = 32_768   # OpenAI Codex default combined instruction cap (32 KiB)
@@ -80,7 +80,8 @@ MCP_CONFIGS: tuple[tuple[str, str, str], ...] = (
     (".gemini/settings.json", "json", "gemini-cli"),
 )
 
-BULLET_RE = re.compile(r"^\s*(?:[-*+]|\d+\.)\s+")
+BULLET_RE = re.compile(r"^(?:[-*+]|\d+\.)\s+")
+BLOCK_SCALAR_RE = re.compile(r"^[|>][+-]?$")
 HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
 
 
@@ -191,18 +192,65 @@ def strip_jsonc(text: str) -> str:
     return re.sub(r",(\s*[}\]])", r"\1", cleaned)
 
 
+def _ends_double_quoted(s: str) -> bool:
+    """Return True if s ends with an unescaped double quote."""
+    if not s.endswith('"'):
+        return False
+    backslashes = 0
+    idx = len(s) - 2
+    while idx >= 0 and s[idx] == "\\":
+        backslashes += 1
+        idx -= 1
+    return (backslashes % 2) == 0
+
+
 def parse_frontmatter(text: str) -> tuple[dict[str, str] | None, str | None]:
     match = re.match(r"^---\r?\n(.*?)\r?\n---\r?\n", text, re.DOTALL)
     if not match:
         return None, "missing or malformed YAML frontmatter"
     fields: dict[str, str] = {}
-    for line in match.group(1).splitlines():
+    lines = match.group(1).splitlines()
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        i += 1
         if not line.strip() or line.startswith((" ", "\t", "#")):
             continue
         if ":" not in line:
             return None, f"invalid frontmatter line: {line!r}"
-        key, value = line.split(":", 1)
-        fields[key.strip()] = value.strip()
+        key, raw_value = line.split(":", 1)
+        key = key.strip()
+        value = raw_value.strip()
+
+        if BLOCK_SCALAR_RE.match(value):
+            block_lines: list[str] = []
+            while i < len(lines) and (not lines[i].strip() or lines[i].startswith((" ", "\t"))):
+                if lines[i].strip():
+                    block_lines.append(lines[i].strip())
+                i += 1
+            fields[key] = " ".join(block_lines)
+            continue
+
+        if value.startswith('"'):
+            if len(value) >= 2 and _ends_double_quoted(value):
+                fields[key] = value[1:-1]
+                continue
+            parts = [value[1:]]
+            closed = False
+            while i < len(lines):
+                cont = lines[i].rstrip()
+                i += 1
+                if _ends_double_quoted(cont):
+                    parts.append(cont[:-1].strip())
+                    closed = True
+                    break
+                parts.append(cont.strip())
+            if not closed:
+                return None, f"unterminated double-quoted frontmatter value for {key!r}"
+            fields[key] = " ".join(p for p in parts if p)
+            continue
+
+        fields[key] = value
     return fields, None
 
 
@@ -214,7 +262,11 @@ def count_working_notes_bullets(text: str) -> int:
     next_heading = re.search(r"^##\s+", rest, re.MULTILINE)
     section = rest[:next_heading.start()] if next_heading else rest
     section = HTML_COMMENT_RE.sub("", section)
-    return sum(1 for line in section.splitlines() if BULLET_RE.match(line))
+    return sum(
+        1
+        for line in section.splitlines()
+        if BULLET_RE.match(line) and "working-notes-archive.md" not in line.lower()
+    )
 
 
 def classify_pointer(rel_path: str, text: str) -> str:
@@ -301,6 +353,26 @@ def audit_instructions(
             else:
                 entry["hybridization_version"] = "none"
                 report.add("info", "instructions", rel, "missing Cross-agent conventions v2 block")
+
+            if any("append short dated notes here" in c.lower() for c in HTML_COMMENT_RE.findall(text)):
+                report.add(
+                    "warning",
+                    "instructions",
+                    rel,
+                    "contains stale v1 Working notes HTML comment ('append short dated notes here'); update to v2 comment",
+                )
+
+            for heading in ("Cross-agent conventions", "Working notes"):
+                heading_count = len(
+                    re.findall(rf"^##\s+{re.escape(heading)}\s*$", text, re.MULTILINE | re.IGNORECASE)
+                )
+                if heading_count > 1:
+                    report.add(
+                        "warning",
+                        "instructions",
+                        rel,
+                        f"duplicate '## {heading}' heading ({heading_count} occurrences); consolidate into a single section",
+                    )
 
             notes_count = count_working_notes_bullets(text)
             entry["working_notes_bullets"] = notes_count
