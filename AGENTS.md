@@ -46,3 +46,4 @@ Keep `AGENTS.md` well under 24 KB (Antigravity per-file budget) / 32 KiB (Codex 
 
 - 2026-12-01 — Keep migration commits scoped to explicit paths, preserve unrelated staged changes, and resolve write destinations before following compatibility links. README documents rollback.
 - 2026-12-21 — Added bundled read-only auditor (`skills/hybridize-repo/scripts/audit.py`), optional `GEMINI.md.stub` (`@./AGENTS.md`), exact cross-agent block sync check in `scripts/validate.py`, `tests/test_audit_and_validate.py`, and Ubuntu+Windows CI matrix.
+- 2026-12-21 — `audit.py` v2.1/v2.2: automatic `.gitignore` skipping and `--exclude <glob>` for nested `AGENTS.md`, top-level-only Working notes bullet counting (excluding `working-notes-archive.md`), stale v1 comment and duplicate heading checks, multiline YAML frontmatter (`|`, `>`, `|-`, `>-`, double-quoted), and Windows NTFS junction checkout safety note.

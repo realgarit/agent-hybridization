@@ -24,7 +24,7 @@ Templates live inside the skill package so globally linked installs remain self-
 - **T3 — Shared cross-agent block**: [`skills/hybridize-repo/assets/cross-agent-block.md`](../skills/hybridize-repo/assets/cross-agent-block.md) (includes `<!-- agent-hybridization: v2 -->` for idempotent upgrades)
 - **T4 — Optional legacy `GEMINI.md` stub**: [`skills/hybridize-repo/assets/GEMINI.md.stub`](../skills/hybridize-repo/assets/GEMINI.md.stub) (`@./AGENTS.md`, only when legacy Gemini CLI compatibility is required)
 
-Automated read-only auditor: [`skills/hybridize-repo/scripts/audit.py`](../skills/hybridize-repo/scripts/audit.py) (zero-dependency Python 3.11+ stdlib; supports `--json` and `--strict`).
+Automated read-only auditor: [`skills/hybridize-repo/scripts/audit.py`](../skills/hybridize-repo/scripts/audit.py) (zero-dependency Python 3.11+ stdlib; supports `--json`, `--strict`, and repeatable `--exclude <glob>`, and automatically skips `.gitignore`d nested `AGENTS.md` files).
 
 ## Per-repo procedure (order matters)
 
@@ -55,6 +55,7 @@ Automated read-only auditor: [`skills/hybridize-repo/scripts/audit.py`](../skill
    - Create `.agents/skills/` as the checked-in, open-standard repository skill directory (one subfolder per skill with `SKILL.md` YAML frontmatter).
    - Migrate shared skills from legacy `.claude/skills/`, `.gemini/skills/`, or `.agent/skills/` into `.agents/skills/` and update active references.
    - Because Claude Code still discovers `.claude/skills/` natively (not `.agents/skills/`), keep `.claude/skills/` **only** as an untracked pointer, symlink, junction, or generated mirror of `.agents/skills/`. Never maintain two independent sources.
+   - **Windows NTFS junction safety**: when removing tracked `.claude/skills/` to replace it with a local junction, create the junction only **after** the removal is merged on `main` (or remove the junction before switching branches that still track `.claude/skills/`), because `git checkout` on Windows can follow an NTFS junction and delete files in `.agents/skills/`.
 7. **MCP drift report (read-only)**:
    - If two or more MCP config files exist, compare server names and transport types (handling both JSON `mcpServers` and Codex TOML `[mcp_servers.<name>]`) and include any drift in the final report. Do **not** overwrite MCP configs automatically.
 8. **Commit (scoped & vendor-neutral)**:
