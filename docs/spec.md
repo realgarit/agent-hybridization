@@ -1,74 +1,81 @@
-# Agent-hybridization spec (apply per repo)
+# Agent-hybridization spec (v2 — AAIF open standards)
 
-Goal: every repo readable identically by Claude Code, OpenAI Codex, and GitHub Copilot.
-Canonical file: `AGENTS.md` at repo root. Everything else is a pointer.
+Goal: make any repository read consistently across coding agents built on the **Agentic AI Foundation (AAIF)** open standards — **`AGENTS.md`**, **Agent Skills (`SKILL.md` / `agentskills.io`)**, and **MCP**.
 
-## Templates
+Canonical instruction file: `AGENTS.md` at the repository root. Everything else is a pointer, a scoped rule, or an on-demand skill.
 
-### T1 — CLAUDE.md stub (exact content, replaces any existing CLAUDE.md AFTER its content is migrated)
+## Target ecosystem matrix
 
-```
-@AGENTS.md
+| Tool / Platform | Always-on instructions | Local override | Path-scoped rules | Repository skills | MCP config |
+|---|---|---|---|---|---|
+| **OpenAI Codex** | `AGENTS.md` (cascading tree, **32 KiB** default combined cap) | `AGENTS.override.md` | Nested `AGENTS.md` | `.agents/skills/` | `.codex/config.toml` (TOML `[mcp_servers.<name>]`) |
+| **Anthropic Claude Code** | Native `AGENTS.md` fallback (v2.1.277+ when `CLAUDE.md` absent); or `@AGENTS.md` stub | `CLAUDE.local.md` | `.claude/rules/` (YAML `paths` frontmatter) | `.claude/skills/` (**not** `.agents/skills/` natively) | `.mcp.json` |
+| **Google Antigravity** | `AGENTS.md` | — | `.agents/rules/` + `rules.json` (**24 KB**/file, 20k token budget) | `.agents/skills/` (compat: `.agent/skills/`) | `~/.gemini/config/mcp_config.json` |
+| **Google Gemini CLI** | `AGENTS.md` (legacy: `GEMINI.md`) | — | Nested `AGENTS.md` | `.agents/skills/` (compat: `.gemini/skills/`) | `.gemini/settings.json` |
+| **GitHub Copilot** | `AGENTS.md` (pointer: `.github/copilot-instructions.md`) | — | `.github/instructions/*.instructions.md` | `.agents/skills/` | `.github/mcp.json` or `.vscode/mcp.json` |
+| **Cursor** | `AGENTS.md` | — | `.cursor/rules/*.mdc` (legacy: `.cursorrules`) | `.agents/skills/` (also `.cursor/skills/`) | `.cursor/mcp.json` |
 
-<!-- Canonical agent instructions live in AGENTS.md (shared with Codex and GitHub Copilot). Edit AGENTS.md, never this file. -->
-```
+## Templates (single source of truth)
 
-### T2 — .github/copilot-instructions.md pointer (only in repos that already have this file)
+Templates live inside the skill package so globally linked installs remain self-contained. Do not duplicate template contents in this document:
 
-```
-Follow the instructions in [AGENTS.md](../AGENTS.md) at the repository root. AGENTS.md is the canonical instruction set for all coding agents — do not duplicate or add instructions here.
-```
-
-### T3 — Shared block appended at the END of every AGENTS.md (exact content)
-
-```
-## Cross-agent conventions
-
-- This file (`AGENTS.md`) is the single source of truth for agent instructions in this repo. `CLAUDE.md` and `.github/copilot-instructions.md` are pointers to it — never edit them, never duplicate content into them.
-- Shared repository skills live in `.agents/skills/` (one folder per skill with a `SKILL.md`); Codex scans this location natively. Keep any `.claude/skills/` compatibility bridge pointer-only or generated from this directory; never maintain two independent sources. New shared skills always go in `.agents/skills/`.
-- Claude-specific subagent definitions live in `.claude/agents/`. If you are not Claude Code, you may read them as role/process guidance.
-- Session continuity across tools: before ending substantial work in ANY tool (Claude Code, Codex, Copilot), record durable context — decisions made, gotchas discovered, in-progress state worth resuming — in the "Working notes" section below, or fold it into the relevant section above. This is the shared memory between agents.
-
-## Working notes
-
-<!-- Any agent: append short dated notes here (YYYY-MM-DD — note). Prune notes when stale or once folded into the sections above. -->
-```
+- **T1 — `CLAUDE.md` stub**: [`skills/hybridize-repo/assets/CLAUDE.md.stub`](../skills/hybridize-repo/assets/CLAUDE.md.stub)
+- **T2 — `.github/copilot-instructions.md` pointer**: [`skills/hybridize-repo/assets/copilot-instructions.md`](../skills/hybridize-repo/assets/copilot-instructions.md) (only in repos that already have this file)
+- **T3 — Shared cross-agent block**: [`skills/hybridize-repo/assets/cross-agent-block.md`](../skills/hybridize-repo/assets/cross-agent-block.md) (includes `<!-- agent-hybridization: v2 -->` for idempotent upgrades)
 
 ## Per-repo procedure (order matters)
 
-1. `cd` into the repo. Run `git status --porcelain` and note pre-existing dirty files — leave them untouched. Before writing, resolve each destination and its parent directories. If a link or junction points outside the target checkout, leave that path untouched and report it. Treat an existing skill bridge as a link, never as a directory to recurse into.
-2. If behind origin (`git fetch` then check): `git pull --ff-only`. If ff-only fails, continue with local state but DO NOT push at the end; note it in your report.
-3. Build `AGENTS.md`:
-   - If AGENTS.md exists AND CLAUDE.md exists: merge CLAUDE.md's unique content into AGENTS.md (keep AGENTS.md structure; do not rewrite prose, move sections mechanically; drop exact duplicates).
-   - If only CLAUDE.md exists: `git mv CLAUDE.md AGENTS.md` (or copy content if CLAUDE.md untracked).
-   - If neither exists: create a MINIMAL AGENTS.md — title `# <repo> — Agent instructions`, then a 5–15 line factual project overview you derive from README/manifest/tree (what it is, language/stack, how to build/test/run if evident). Do not pad or invent.
-   - If `.github/copilot-instructions.md` exists: move any content not already covered into AGENTS.md, then replace the file with template T2 exactly.
-   - If a `.codex/` dir contains instruction-like markdown: merge unique content into AGENTS.md, leave the `.codex/` dir itself in place otherwise untouched.
-   - Append template T3 at the end of AGENTS.md (skip if an identical "Cross-agent conventions" section already exists).
-   - Near the top of AGENTS.md (right under the H1), add this one-liner if not present:
-     `> Canonical instructions for all coding agents (Claude Code, Codex, GitHub Copilot). Codex reads this directly; Claude and GitHub Copilot use pointer files when present.`
-4. Write CLAUDE.md with template T1 exactly (create it even if it never existed).
-5. Skills layout:
-   - Create `.agents/skills/` as the checked-in Codex-native repository skill directory.
-   - Move shared skills from legacy `.claude/skills/` or another repository skill directory into `.agents/skills/` and update active references.
-   - If Claude compatibility is needed, keep `.claude/skills/` as an untracked pointer, symlink, junction, or generated mirror of `.agents/skills/`; never maintain two independent sources.
-6. Review the diff for an explicit list of migration paths, including both sides of moves. Stage those paths and use `git commit --only -m "chore: hybridize agent instructions (AGENTS.md canonical)" -- <paths>` to preserve unrelated staged changes. Skip the commit if the migration produced no changes. Use the existing Git identity and the full commit message below for this procedure.
-   - Commit message:
+1. **Pre-flight & safety**: `cd` into the repo and run `git status --porcelain`. Note pre-existing dirty files and leave them untouched. Before writing, resolve each destination and its parent directories; if a link or junction points outside the target checkout, leave it untouched and report it. Treat an existing skill bridge as a link, never as a directory to recurse into.
+2. **Sync check**: If behind origin (`git fetch` then check), run `git pull --ff-only`. If fast-forward fails, continue with local state and **do not push** at the end; note it in the report.
+3. **Read-only discovery & audit**: Inventory existing files before editing:
+   - Instruction files: `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`, `.cursorrules`, `.codex/*.md`
+   - Path-scoped rule directories: `.claude/rules/`, `.agents/rules/`, `.github/instructions/`, `.cursor/rules/`
+   - Skill directories: `.agents/skills/`, `.claude/skills/`, `.gemini/skills/`, `.agent/skills/`, `.cursor/skills/`
+   - MCP config files: `.mcp.json`, `.cursor/mcp.json`, `.github/mcp.json`, `.vscode/mcp.json`, `.codex/config.toml`, `.gemini/settings.json`
+4. **Build `AGENTS.md`**:
+   - If `AGENTS.md` exists and legacy root files exist (`CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`, `.cursorrules`, `.codex/*.md`): merge unique content mechanically into `AGENTS.md`. Preserve the user's prose; deduplicate only exact/near-exact overlaps.
+   - If only `CLAUDE.md` (or `GEMINI.md`) exists and `AGENTS.md` does not: `git mv` it to `AGENTS.md` (or copy if untracked).
+   - If no root instruction file exists: create a **minimal** `AGENTS.md` containing `# <repo> — Agent instructions` and **non-discoverable facts only** — exact non-obvious build/test/lint commands, CI quirks, hard boundaries, and forbidden patterns. Do **not** pad with generic directory trees, manifest restatements, or prose summaries (empirical evaluations such as ETH Zurich / LogicStar.ai show bloated auto-generated context files lower task success rates ~3% and increase token costs >20%).
+   - Keep path-scoped rules in their respective rule directories (`.claude/rules/`, `.agents/rules/`, `.github/instructions/`, `.cursor/rules/`) instead of flattening them into root `AGENTS.md`.
+   - Right under the H1, add this one-liner if not present:
+     `> Canonical instructions for coding agents (AAIF AGENTS.md open standard). Tool-specific files are pointers only.`
+   - Append template T3 (`cross-agent-block.md`) at the end of `AGENTS.md`. If a v1 block (`## Cross-agent conventions` without `<!-- agent-hybridization: v2 -->`) exists, update that section in place without losing existing `Working notes` entries. If `<!-- agent-hybridization: v2 -->` is already present, leave it untouched.
+   - Replace `.github/copilot-instructions.md` with template T2 **only** if that file already existed.
+   - **Byte-budget check**: measure the resulting `AGENTS.md`:
+     - **> 24,576 bytes (24 KB)**: warn — exceeds Antigravity's per-file rule budget (excess rules fall back to pointers).
+     - **> 32,768 bytes (32 KiB)**: flag truncation risk — exceeds OpenAI Codex's default combined instruction cap (tail content including `Cross-agent conventions` and `Working notes` will be truncated). Do **not** silently rewrite the user's prose; report the size and recommend splitting into nested `AGENTS.md` files, path-scoped rules, or on-demand `.agents/skills/`.
+5. **`CLAUDE.md` handling** (configurable):
+   - **Default (compatible)**: write `CLAUDE.md` from template T1 (`@AGENTS.md`) so older Claude Code versions and explicit-import setups load `AGENTS.md` reliably.
+   - **Pure-fallback option**: if the target repo explicitly targets Claude Code v2.1.277+ only and has no Claude-specific overrides, omit/remove `CLAUDE.md` so Claude Code falls back to `AGENTS.md` natively.
+   - If `GEMINI.md` contained unique content and was migrated into `AGENTS.md`, remove it (or replace with a thin pointer if the repo still targets legacy Gemini CLI versions).
+6. **Skills layout (`.agents/skills/` canonical per `agentskills.io`)**:
+   - Create `.agents/skills/` as the checked-in, open-standard repository skill directory (one subfolder per skill with `SKILL.md` YAML frontmatter).
+   - Migrate shared skills from legacy `.claude/skills/`, `.gemini/skills/`, or `.agent/skills/` into `.agents/skills/` and update active references.
+   - Because Claude Code still discovers `.claude/skills/` natively (not `.agents/skills/`), keep `.claude/skills/` **only** as an untracked pointer, symlink, junction, or generated mirror of `.agents/skills/`. Never maintain two independent sources.
+7. **MCP drift report (read-only)**:
+   - If two or more MCP config files exist, compare server names and transport types (handling both JSON `mcpServers` and Codex TOML `[mcp_servers.<name>]`) and include any drift in the final report. Do **not** overwrite MCP configs automatically.
+8. **Commit (scoped & vendor-neutral)**:
+   - Review `git diff` for an explicit list of migration paths, including both sides of moves.
+   - Stage only those paths and commit with:
      ```
-     chore: hybridize agent instructions (AGENTS.md canonical)
-
-     AGENTS.md is now the single source of truth for Claude Code, OpenAI
-     Codex, and GitHub Copilot. CLAUDE.md and copilot-instructions.md are
-     pointers; .agents/skills is the Codex-native canonical skill directory.
-
-     Co-Authored-By: Claude Fable 5 <noreply@anthropic.com>
+     git commit --only -m "chore: hybridize agent instructions (AGENTS.md canonical)" -- <paths>
      ```
-7. Push to the current branch. If branch policy rejects the push, use `git push origin HEAD:refs/heads/chore/agent-hybridization` and report the branch for a pull request. Report other push failures.
-8. Report per repo: what existed before, what you created/merged, commit hash + author identity used, push result (branch pushed / rejected / skipped and why), any anomalies.
+   - Skip the commit if no files changed. Use the repo's existing Git author identity. Do not hardcode a vendor-specific `Co-Authored-By` trailer.
+9. **Push / Pull Request**:
+   - Default to a task branch (`chore/agent-hybridization`) and report that a PR is ready — or push to the current branch when the user explicitly requests it. Never force-push.
+10. **Report per repo**:
+    - What existed before (instructions, scoped rules, skills, MCP files)
+    - What was created, migrated, merged, or left untouched
+    - Final `AGENTS.md` byte size vs. 24 KB / 32 KiB budgets
+    - Any MCP drift findings
+    - Commit hash + author identity used
+    - Push / PR status and any anomalies
 
 ## Hard rules
+
 - Never touch, stage, revert, or stash pre-existing dirty files.
 - Never modify git config, remotes, hooks, or credentials.
 - Never force-push.
+- Never follow symlinks or junctions outside the target checkout; treat skill bridges as links, never as directories to recurse into.
 - Content migration is mechanical: preserve the user's prose; deduplicate only exact/near-exact overlaps; do not "improve" their instructions.
-- homelab's CLAUDE.md is ~64KB: pure rename to AGENTS.md + append T3; do not restructure.
+- Never silently rewrite oversized files; preserve them and flag the 24 KB / 32 KiB truncation risks explicitly.
